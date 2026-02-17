@@ -9,6 +9,8 @@
 #ifndef NR_AGENT_HDR
 #define NR_AGENT_HDR
 
+#include <stdbool.h>
+
 #include "nr_axiom.h"
 #include "nr_app.h"
 
@@ -209,5 +211,18 @@ extern int nr_agent_try_daemon_connect(int time_limit_ms);
  */
 extern nr_status_t nr_agent_lock_daemon_mutex(void);
 extern nr_status_t nr_agent_unlock_daemon_mutex(void);
+
+/*
+ * Purpose : Validate that a daemon file descriptor is still current.
+ *           This is intended to be called while holding the daemon mutex
+ *           to detect stale FDs in ZTS builds where another thread may
+ *           have closed and reopened the connection.
+ *
+ * Params  : 1. The file descriptor to validate.
+ *
+ * Returns : true if the fd is valid and matches the current daemon fd,
+ *           false otherwise.
+ */
+extern bool nr_agent_is_daemon_fd_valid(int fd);
 
 #endif /* NR_AGENT_HDR */

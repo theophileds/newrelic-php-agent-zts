@@ -166,6 +166,12 @@ void nr_aws_sdk_lambda_client_invoke_parse_args(
     nr_segment_cloud_attrs_t* cloud_attrs);
 
 /*
+ * Purpose : Compiles the AWS ARN regex. Called during late initialization
+ *           to avoid race conditions in ZTS builds.
+ */
+void nr_aws_sdk_compile_regex(void);
+
+/*
  * Purpose : Handles regex destruction during mshutdown
  */
 void nr_aws_sdk_mshutdown(void);

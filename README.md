@@ -1,66 +1,177 @@
-<a href="https://opensource.newrelic.com/oss-category/#community-plus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/newrelic/opensource-website/raw/main/src/images/categories/dark/Community_Plus.png"><source media="(prefers-color-scheme: light)" srcset="https://github.com/newrelic/opensource-website/raw/main/src/images/categories/Community_Plus.png"><img alt="New Relic Open Source community plus project banner." src="https://github.com/newrelic/opensource-website/raw/main/src/images/categories/Community_Plus.png"></picture></a>
+# New Relic PHP Agent — ZTS (Thread-Safe) Build
 
-# New Relic PHP agent [![agent-build status](https://github.com/newrelic/newrelic-php-agent/workflows/agent-build/badge.svg)](https://github.com/newrelic/newrelic-php-agent/actions)
+> **Unofficial community fork** — Compile the New Relic PHP agent with ZTS support so you can use it with [FrankenPHP](https://frankenphp.dev/), [parallel](https://www.php.net/manual/en/book.parallel.php), and other thread-safe PHP runtimes.
 
-The [New Relic APM PHP agent](https://docs.newrelic.com/docs/agents/php-agent/getting-started/introduction-new-relic-php) monitors your application to help you identify and solve performance issues. The PHP agent consists of a PHP extension (which collects data from your application) and a local proxy daemon (which transmits the data to New Relic).
+---
 
-![PHP Agent Architecture](docs/img/PHP_Agent_Architecture.png)
+## Why does this exist?
 
-## Installation
+The official [New Relic PHP agent](https://github.com/newrelic/newrelic-php-agent) **dropped ZTS support** in [v10.5](https://docs.newrelic.com/docs/release-notes/agent-release-notes/php-release-notes/php-agent-10-5-0-317/) and has not re-added it. That means you **cannot** use the agent with:
 
-The PHP agent supports many of the most common PHP releases, PHP frameworks, databases, and libraries. Prior to installation, please ensure your system meets the [compatibility requirements](https://docs.newrelic.com/docs/agents/php-agent/getting-started/php-agent-compatibility-requirements).
+- **FrankenPHP** — now part of the [PHP Foundation](https://thephp.foundation/blog/2025/06/08/php-30/), default runtime for [Laravel](https://laravel.com/) and [Symfony](https://symfony.com/doc/current/setup/docker.html) Docker setups
+- **ext-parallel** — PHP's native threading extension
+- Any custom PHP build compiled with `--enable-zts`
 
-To get started with installation, see the PHP Agent [installation](https://docs.newrelic.com/docs/agents/php-agent/installation/php-agent-installation-overview) documentation. The PHP agent pre-built package includes the interactive [`newrelic-install`](https://docs.newrelic.com/docs/agents/php-agent/advanced-installation/using-newrelic-install-script) script, which automates some installation tasks. Also, see our [advanced installation documentation](https://docs.newrelic.com/docs/agents/php-agent/advanced-installation/docker-other-container-environments-install-php-agent) for Docker or other container installations.
+Dozens of teams are blocked by this ([issue #864](https://github.com/newrelic/newrelic-php-agent/issues/864), open since March 2024). New Relic has said official support is coming, but there is no release date yet.
 
-## Getting Started
+**This fork lets you build a working ZTS agent today**, so you don't have to choose between FrankenPHP and New Relic.
 
-See our [Introduction to New Relic for PHP](https://docs.newrelic.com/docs/agents/php-agent/getting-started/introduction-new-relic-php) to learn how to use the PHP agent with your application.
+---
 
-## Building and Testing
+## Disclaimer
 
-For instructions on how to build and test the agent, please see our [development guide](/docs/development.md).
+> **This is NOT an official New Relic product.** It is not supported, endorsed, or maintained by New Relic Inc.
 
-## Support
+- When New Relic ships official ZTS support, **switch to the official release**.
+- This build is used in production by the maintainer, but **your mileage may vary**.
+- The patches touch thread safety for global state, daemon connections, and signal handling. **Review the changes** before deploying to production.
+- This fork does **not** guarantee compatibility with every New Relic feature (e.g. Infinite Tracing, Code-Level Metrics edge cases).
 
-Should you need assistance with New Relic products, you are in good hands with several support diagnostic tools and support channels.
+---
 
-**Troubleshooting**
+## Quick start
 
-For help with framework troubleshooting, this [guide](https://discuss.newrelic.com/t/php-troubleshooting-framework-install/108683) steps you through common framework troubleshooting questions.
+You only need **Docker** installed. The entire build happens inside a container.
 
-New Relic offers NRDiag, a [client-side diagnostic utility](https://docs.newrelic.com/docs/using-new-relic/cross-product-functions/troubleshooting/new-relic-diagnostics) that automatically detects common problems with New Relic agents. If NRDiag detects a problem, it suggests troubleshooting steps. If you have a New Relic Support Plan, NRDiag can also automatically attach troubleshooting data to a New Relic Support ticket.
+### 1. Clone this repository
 
-If the issue is confirmed as a bug or is a feature request, please file a GitHub issue.
+```bash
+git clone https://github.com/theophileds/newrelic-php-agent-zts.git
+cd newrelic-php-agent-zts
+```
 
-**Support Channels**
+### 2. Build the agent
 
-* [New Relic Documentation](https://docs.newrelic.com/docs/agents/php-agent/getting-started/introduction-new-relic-php): Comprehensive guidance for using our platform
-* [New Relic Community](https://forum.newrelic.com/): The best place to engage in troubleshooting questions
-* [New Relic Developer](https://developer.newrelic.com/): Resources for building a custom observability applications
-* [New Relic University](https://learn.newrelic.com/): A range of online training for New Relic users of every level
-* [New Relic Technical Support](https://support.newrelic.com/) 24/7/365 ticketed support. Read more about our [Technical Support Offerings](https://docs.newrelic.com/docs/licenses/license-information/general-usage-licenses/global-technical-support-offerings).
+```bash
+docker build -f Dockerfile.zts-build -t newrelic-php-zts .
+```
 
-## Privacy
+This compiles both the PHP extension (`newrelic.so`) and the daemon binary. It takes **5–15 minutes** depending on your machine.
 
-At New Relic we take your privacy and the security of your information seriously. We are committed to protecting your information and must emphasize the importance of not sharing personal data in public forums. We ask all users to scrub logs and diagnostic information for sensitive information, whether personal, proprietary, or otherwise.
+### 3. Extract the built files
 
-We define "Personal Data" as any information relating to an identified or identifiable individual, including, for example, your name, phone number, post code or zip code, Device ID, IP address, and email address.
+```bash
+docker create --name nr-extract newrelic-php-zts
+docker cp nr-extract:/usr/local/lib/php/extensions/no-debug-zts-20230831/newrelic.so .
+docker cp nr-extract:/usr/local/bin/newrelic-daemon .
+docker rm nr-extract
+```
 
-Please review [New Relic’s General Data Privacy Notice](https://newrelic.com/termsandconditions/privacy) for more information.
+You now have two files in your current directory:
+- `newrelic.so` — the PHP extension
+- `newrelic-daemon` — the background daemon that sends data to New Relic
 
-## Contributing
-We encourage your contributions to improve New Relic's PHP agent! Keep in mind when you submit your pull request, you'll need to sign the CLA via the click-through using CLA-Assistant. You only have to sign the CLA one time per project.
-If you have any questions, or to execute our corporate CLA, required if your contribution is on behalf of a company,  please drop us an email at opensource@newrelic.com.
+### 4. Add to your FrankenPHP Dockerfile
 
-**A note about vulnerabilities**
+```dockerfile
+FROM dunglas/frankenphp:latest-php8.3
 
-As noted in our [security policy](https://github.com/newrelic/newrelic-php-agent/security/policy), New Relic is committed to the privacy and security of our customers and their data. We believe that providing coordinated disclosure by security researchers and engaging with the security community are important means to achieve our security goals.
+# Copy the files you built in step 3
+COPY newrelic.so    /usr/local/lib/php/extensions/no-debug-zts-20230831/newrelic.so
+COPY newrelic-daemon /usr/local/bin/newrelic-daemon
 
-If you believe you have found a security vulnerability in this project or any of New Relic's products or websites, we welcome and greatly appreciate you reporting it to New Relic through [HackerOne](https://hackerone.com/newrelic).
+# Configure the agent (adjust app name and license key)
+RUN echo "extension=newrelic.so"                              >  /usr/local/etc/php/conf.d/newrelic.ini \
+    && echo "newrelic.enabled=true"                           >> /usr/local/etc/php/conf.d/newrelic.ini \
+    && echo 'newrelic.appname="My App"'                       >> /usr/local/etc/php/conf.d/newrelic.ini \
+    && echo "newrelic.license=${NEW_RELIC_LICENSE_KEY}"        >> /usr/local/etc/php/conf.d/newrelic.ini \
+    && echo "newrelic.daemon.address=/tmp/.newrelic.sock"      >> /usr/local/etc/php/conf.d/newrelic.ini
+```
 
-If you would like to [contribute](https://github.com/newrelic/newrelic-php-agent/blob/main/CONTRIBUTING.md) to this project, please review these guidelines.
+### 5. Verify it works
 
-To all [contributors](https://github.com/newrelic/newrelic-php-agent/graphs/contributors), we thank you! Without your contribution, this project would not be what it is today. We also host a community project page dedicated to the [New Relic PHP agent](https://opensource.newrelic.com/projects/newrelic/newrelic-php-agent).
+```bash
+docker run --rm your-image php -m | grep newrelic
+# Should print: newrelic
+```
+
+---
+
+## Using a different PHP version
+
+The default build uses `dunglas/frankenphp:latest-php8.3`. To target a different version, pass the `PHP_IMAGE` build arg:
+
+```bash
+# PHP 8.4
+docker build -f Dockerfile.zts-build \
+    --build-arg PHP_IMAGE=dunglas/frankenphp:latest-php8.4 \
+    -t newrelic-php-zts .
+```
+
+> **Note:** The extension directory name (e.g. `no-debug-zts-20230831`) changes between PHP versions. Run `php -i | grep extension_dir` inside your target image to find the correct path.
+
+---
+
+## One-step build script (with optional S3 upload)
+
+For CI/CD or team workflows, a convenience script is included:
+
+```bash
+# Build only — outputs a tarball in build/zts-artifacts/
+./scripts/build-zts-agent.sh
+
+# Build + upload to S3 with a presigned download URL
+S3_BUCKET=my-artifacts-bucket ./scripts/build-zts-agent.sh --upload
+
+# Show help
+./scripts/build-zts-agent.sh --help
+```
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `S3_BUCKET` | *(required for `--upload`)* | Your S3 bucket name |
+| `AWS_REGION` | `eu-west-1` | AWS region |
+| `PRESIGN_EXPIRY` | `604800` (7 days) | How long the download link stays valid |
+
+---
+
+## What was changed from the official agent
+
+All changes are focused on making the agent thread-safe. Nothing was removed — the agent still works identically in NTS (non-thread-safe) mode.
+
+| Area | What changed | Why |
+|------|-------------|-----|
+| **Transient wraprecs** | Moved from a static variable to per-request globals (TSRM) | Each thread needs its own list |
+| **Wraprec hashmap** | Added mutex around the shared function/scope hashmaps | Concurrent read/write from threads |
+| **Daemon connection** | Kept open across threads (no fork in ZTS); added stale FD check | ZTS uses threads, not forks |
+| **Signal handlers** | Skipped in ZTS mode | Signal delivery to threads is unpredictable |
+| **AWS ARN regex** | Compiled once during late init instead of on first use | Avoids race condition |
+| **Static counters** | Made `_Atomic` | Shared across threads |
+| **TSRM macros** | Added `ZEND_TSRMLS_CACHE_DEFINE/EXTERN/UPDATE` | Required by PHP for thread-local globals |
+| **Install script** | Removed ZTS rejection check | Was blocking ZTS installs entirely |
+
+---
+
+## Building the standard (NTS) agent from source
+
+A Dockerfile for non-ZTS builds is also included, in case you need to compile the standard agent from source:
+
+```bash
+docker build -f Dockerfile.nts-build -t newrelic-php-nts .
+```
+
+Most users don't need this — the [official New Relic packages](https://docs.newrelic.com/docs/agents/php-agent/installation/php-agent-installation-overview) already provide NTS builds.
+
+---
+
+## Keeping up with upstream
+
+```bash
+git remote add upstream https://github.com/newrelic/newrelic-php-agent.git
+git fetch upstream
+git merge upstream/main
+# Resolve any conflicts in the patched files, then rebuild.
+```
+
+---
+
+## Related links
+
+- [Issue #864 — ZTS / FrankenPHP support request](https://github.com/newrelic/newrelic-php-agent/issues/864)
+- [Official New Relic PHP agent](https://github.com/newrelic/newrelic-php-agent)
+- [FrankenPHP](https://frankenphp.dev/)
+- [New Relic PHP agent documentation](https://docs.newrelic.com/docs/agents/php-agent/getting-started/introduction-new-relic-php)
 
 ## License
-The PHP agent is licensed under the [Apache 2.0](https://apache.org/licenses/LICENSE-2.0.txt) License and also uses source code from third-party libraries. You can find full details on which libraries are used and the terms under which they are licensed in the third-party notices document.
+
+Same as the upstream project: [Apache 2.0](https://apache.org/licenses/LICENSE-2.0.txt).

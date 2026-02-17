@@ -8,6 +8,7 @@
 #include "util_logging.h"
 #include "util_memory.h"
 #include "util_strings.h"
+#include "util_threads.h"
 
 // -----------------------------------------------------------------------------
 // func hash map
@@ -343,6 +344,13 @@ static void nr_scope_hashmap_destroy_internal(nr_scope_hashmap_t** hashmap_ptr) 
 nr_func_hashmap_t* global_funcs_ht = NULL;
 nr_scope_hashmap_t* scope_ht = NULL;
 
+/*
+ * Mutex to protect concurrent access to global_funcs_ht and scope_ht in ZTS
+ * builds. These hashmaps are initialized in MINIT but can be modified at
+ * runtime by framework detection, newrelic_add_custom_tracer(), etc.
+ */
+static nrthread_mutex_t wraprec_hashmap_mutex = NRTHREAD_MUTEX_INITIALIZER;
+
 /* This function expects full_name and full_name_len to be validated with
  * nr_php_user_instrument_is_name_valid() before being passed in.
  * Specifically, it requires that:
@@ -401,8 +409,10 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_add(const char* namestr, size
   bool is_new_wraprec = false;
   nruserfn_t* wraprec = NULL;
 
+  nrt_mutex_lock(&wraprec_hashmap_mutex);
 
   if (NULL == scope_ht || NULL == global_funcs_ht) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
 
@@ -415,12 +425,14 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_add(const char* namestr, size
   }
 
   if (NULL == funcs_ht) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
 
   wraprec = nr_func_hashmap_update_internal(funcs_ht, &func_key, &is_new_wraprec);
 
   if (NULL == wraprec) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
 
@@ -442,6 +454,8 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_add(const char* namestr, size
     nrl_verbosedebug(NRL_INSTRUMENT, "reusing custom wrapper for '%s'", namestr);
   }
 
+  nrt_mutex_unlock(&wraprec_hashmap_mutex);
+
   return wraprec;
 }
 
@@ -449,11 +463,16 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_get(zend_string *func_name, z
   nr_scope_hashmap_key_t scope_key = {0};
   nr_func_hashmap_key_t func_key = {0};
   nr_func_hashmap_t* funcs_ht = NULL;
+  nruserfn_t* result = NULL;
+
+  nrt_mutex_lock(&wraprec_hashmap_mutex);
 
   if (NULL == scope_ht || NULL == global_funcs_ht) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
   if (NULL == func_name) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
 
@@ -468,6 +487,7 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_get(zend_string *func_name, z
   }
 
   if (NULL == funcs_ht) {
+    nrt_mutex_unlock(&wraprec_hashmap_mutex);
     return NULL;
   }
 
@@ -475,7 +495,11 @@ nruserfn_t* nr_php_user_instrument_wraprec_hashmap_get(zend_string *func_name, z
   func_key.name_len = ZSTR_LEN(func_name);
   func_key.name_hash = ZSTR_HASH(func_name);
 
-  return nr_func_hashmap_lookup_internal(funcs_ht, &func_key);
+  result = nr_func_hashmap_lookup_internal(funcs_ht, &func_key);
+
+  nrt_mutex_unlock(&wraprec_hashmap_mutex);
+
+  return result;
 }
 
 void nr_php_user_instrument_wraprec_hashmap_destroy(void) {

@@ -639,8 +639,10 @@ void nr_lib_aws_sdk_php_lambda_handle(nr_segment_t* auto_segment,
  */
 static nr_regex_t* aws_arn_regex;
 
-static void nr_aws_sdk_compile_regex(void) {
-  aws_arn_regex = nr_regex_create(AWS_LAMBDA_ARN_REGEX, 0, 0);
+void nr_aws_sdk_compile_regex(void) {
+  if (NULL == aws_arn_regex) {
+    aws_arn_regex = nr_regex_create(AWS_LAMBDA_ARN_REGEX, 0, 0);
+  }
 }
 
 void nr_aws_sdk_mshutdown(void) {
@@ -674,9 +676,10 @@ void nr_aws_sdk_lambda_client_invoke_parse_args(
     return;
   }
 
-  /* Ensure regex exists */
+  /* Regex is compiled during late initialization. If it's not available,
+   * we cannot parse ARNs. */
   if (NULL == aws_arn_regex) {
-    nr_aws_sdk_compile_regex();
+    return;
   }
 
   /* Extract all information possible from the passed lambda name via regex */

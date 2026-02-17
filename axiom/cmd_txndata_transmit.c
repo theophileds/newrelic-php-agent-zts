@@ -760,6 +760,13 @@ nr_status_t nr_cmd_txndata_tx(int daemon_fd, const nrtxn_t* txn) {
   {
     nrtime_t deadline;
 
+    if (!nr_agent_is_daemon_fd_valid(daemon_fd)) {
+      nr_agent_unlock_daemon_mutex();
+      nr_flatbuffers_destroy(&msg);
+      nrl_warning(NRL_DAEMON, "TXNDATA: stale daemon fd=%d", daemon_fd);
+      return NR_FAILURE;
+    }
+
     deadline
         = nr_get_time() + (NR_TXNDATA_SEND_TIMEOUT_MSEC * NR_TIME_DIVISOR_MS);
     st = nr_write_message(daemon_fd, nr_flatbuffers_data(msg), msglen,

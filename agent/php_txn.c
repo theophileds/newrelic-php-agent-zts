@@ -712,8 +712,8 @@ nrobj_t* nr_php_txn_get_supported_security_policy_settings(nrtxnopt_t* opts) {
 #define NR_APP_ERROR_DT_ON_TT_OFF_BACKOFF_SECONDS 60
 
 static void nr_php_txn_log_error_dt_on_tt_off(void) {
-  static unsigned n_occur = 0;
-  static time_t last_warn = (time_t)(0);
+  static _Atomic unsigned n_occur = 0;
+  static _Atomic time_t last_warn = (time_t)(0);
   time_t now = time(0);
 
   n_occur++;

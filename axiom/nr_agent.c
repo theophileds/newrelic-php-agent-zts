@@ -588,6 +588,10 @@ int nr_get_daemon_fd(void) {
   return fd;
 }
 
+bool nr_agent_is_daemon_fd_valid(int fd) {
+  return (fd >= 0) && (fd == nr_agent_daemon_fd);
+}
+
 int nr_agent_try_daemon_connect(int time_limit_ms) {
   int fd;
   int did_connect = 0;

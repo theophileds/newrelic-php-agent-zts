@@ -426,7 +426,6 @@ int php_cur_stack_depth; /* Total current depth of PHP stack, measured in PHP
 nrphpcufafn_t
     cufa_callback; /* The current call_user_func_array callback, if any */
 
-nr_regex_t* aws_arn_regex; /* The compiled regex to search for ARNs */
 /*
  * We instrument database connection constructors and store the instance
  * information in a hash keyed by a string containing the connection resource
@@ -592,6 +591,13 @@ nr_hashmap_t* predis_commands;
 nrcallbackfn_t error_group_user_callback; /* The user defined callback for
                                               error group naming */
 
+#if ZEND_MODULE_API_NO > ZEND_7_4_X_API_NO
+struct _nruserfn_t* transient_wraprecs; /* Per-request linked list of transient
+                                           wraprecs. Thread-safe in ZTS because
+                                           each thread has its own copy via
+                                           TSRM. */
+#endif
+
 /*
  * The globals below all refer to a transaction. Those globals contain
  * information related to the active transaction and, contrary to the globals
@@ -626,6 +632,10 @@ ZEND_END_MODULE_GLOBALS(newrelic)
 #endif
 
 ZEND_EXTERN_MODULE_GLOBALS(newrelic)
+
+#ifdef ZTS
+ZEND_TSRMLS_CACHE_EXTERN()
+#endif
 
 extern PHP_GINIT_FUNCTION(newrelic);
 extern PHP_GSHUTDOWN_FUNCTION(newrelic);

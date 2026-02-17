@@ -1,0 +1,42 @@
+# =============================================================================
+# Dockerfile.nts-build
+# Build the New Relic PHP agent from source (standard NTS / PHP-FPM).
+#
+# Most users do NOT need this — the official New Relic packages already
+# provide NTS builds. This file exists for anyone who needs to compile
+# from source (custom PHP builds, patched agent, etc.).
+#
+# Usage:
+#   docker build -f Dockerfile.nts-build -t newrelic-php-nts .
+#
+# Cross-compilation note:
+#   When building on a different architecture (e.g. arm64 host -> amd64
+#   image via QEMU), the Go compiler may crash under emulation. In that
+#   case you can cross-compile the daemon natively on the host and build
+#   only the C extension here:
+#     docker build -f Dockerfile.nts-build --build-arg SKIP_DAEMON=1 ...
+# =============================================================================
+
+ARG GO_VERSION=1.25.7
+
+FROM php:8.3-fpm-bookworm AS builder
+
+ARG GO_VERSION
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    make bash git autoconf automake libtool pkg-config \
+    gcc g++ libprotobuf-c-dev protobuf-c-compiler \
+    libpcre3-dev libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN ARCH=$(dpkg --print-architecture) \
+    && curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz" \
+       | tar -C /usr/local -xz
+ENV PATH="/usr/local/go/bin:${PATH}"
+
+WORKDIR /usr/src/newrelic-php-agent
+COPY . .
+
+ARG SKIP_DAEMON=0
+RUN if [ "$SKIP_DAEMON" = "0" ]; then make daemon OPTIMIZE=1; fi
+RUN make agent OPTIMIZE=1 PCRE_STATIC=yes

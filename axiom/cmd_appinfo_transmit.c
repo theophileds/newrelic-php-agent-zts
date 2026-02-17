@@ -524,6 +524,14 @@ nr_status_t nr_cmd_appinfo_tx(int daemon_fd, nrapp_t* app) {
 
   nr_agent_lock_daemon_mutex();
   {
+    if (!nr_agent_is_daemon_fd_valid(daemon_fd)) {
+      nr_agent_unlock_daemon_mutex();
+      nr_flatbuffers_destroy(&query);
+      nrl_warning(NRL_DAEMON, "APPINFO: stale daemon fd=%d", daemon_fd);
+      app->state = NR_APP_UNKNOWN;
+      return NR_FAILURE;
+    }
+
     st = nr_write_message(daemon_fd, nr_flatbuffers_data(query), querylen,
                           deadline);
     if (NR_SUCCESS == st) {

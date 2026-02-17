@@ -47,6 +47,10 @@ PHP_RINIT_FUNCTION(newrelic) {
   (void)type;
   (void)module_number;
 
+#ifdef ZTS
+  ZEND_TSRMLS_CACHE_UPDATE();
+#endif
+
   NRPRG(current_framework) = NR_FW_UNSET;
   NRPRG(framework_version) = 0;
   NRPRG(php_cur_stack_depth) = 0;

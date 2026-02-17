@@ -24,6 +24,7 @@
 #include "php_wrapper.h"
 #include "fw_laravel.h"
 #include "fw_wordpress.h"
+#include "lib_aws_sdk_php.h"
 #include "lib_guzzle4.h"
 #include "lib_guzzle6.h"
 #include "nr_agent.h"
@@ -38,6 +39,10 @@
 #include "util_threads.h"
 
 #include "php_observer.h"
+
+#ifdef ZTS
+ZEND_TSRMLS_CACHE_DEFINE()
+#endif
 
 static void php_newrelic_init_globals(zend_newrelic_globals* nrg) {
   if (nrunlikely(NULL == nrg)) {
@@ -644,9 +649,19 @@ PHP_MINIT_FUNCTION(newrelic) {
    * atfork handler function pointer referenced extension code which could be
    * removed by Apache.
    */
+#ifdef ZTS
+  /*
+   * In ZTS mode (e.g. FrankenPHP), threads share the daemon connection
+   * protected by nr_agent_daemon_mutex. No fork occurs, so we keep the
+   * connection open.
+   */
+  nrl_debug(NRL_INIT,
+            "ZTS build: keeping daemon connection open (no fork)");
+#else
   if (0 == NR_PHP_PROCESS_GLOBALS(cli)) {
     nr_agent_close_daemon_connection();
   }
+#endif
 
   /* Do some checking of configuration settings and handle accordingly */
 
@@ -801,15 +816,31 @@ void nr_php_late_initialization(void) {
   /*
    * Install our signal handler, unless the user has set a special flag
    * telling us not to.
+   *
+   * In ZTS mode, signal handlers are process-wide but signal delivery to a
+   * specific thread is unpredictable. The handler calls TSRMLS_FETCH() which
+   * would get an arbitrary thread's context, so we skip installation.
    */
+#ifdef ZTS
+  nrl_debug(NRL_INIT,
+            "ZTS build: skipping signal handler installation");
+#else
   if (0 == (NR_PHP_PROCESS_GLOBALS(special_flags).no_signal_handler)) {
     nr_signal_handler_install(nr_php_fatal_signal_handler);
   }
+#endif
 
   NR_PHP_PROCESS_GLOBALS(appenv) = nr_php_get_environment(TSRMLS_C);
 
   NR_PHP_PROCESS_GLOBALS(done_instrumentation) = 1;
   nr_php_add_internal_instrumentation(TSRMLS_C);
+
+  /*
+   * Compile the AWS ARN regex during late initialization (runs once,
+   * under mutex protection from nr_php_global_once) to avoid race
+   * conditions in ZTS builds.
+   */
+  nr_aws_sdk_compile_regex();
 
   nr_php_initialize_samplers();
 }

@@ -1294,19 +1294,9 @@ does not exist. This particular instance of PHP will be skipped.
   fi
   log "${pdir}: pi_zts=${pi_zts}"
 
-# zts installs are no longer supported
+# ZTS builds are supported for PHP 8.1+ (e.g. FrankenPHP)
   if [ "${pi_zts}" = "yes" ]; then
-    msg=$(
-    cat << EOF
-
-An unsupported PHP ZTS build has been detected. Please refer to this link:
-  https://docs.newrelic.com/docs/apm/agents/php-agent/getting-started/php-agent-compatibility-requirements/
-to view compatibilty requirements for the the New Relic PHP agent.
-The install will now exit.
-EOF
-)
-    error "${msg}"
-    exit 1
+    log "${pdir}: ZTS build detected"
   fi
 
 #
