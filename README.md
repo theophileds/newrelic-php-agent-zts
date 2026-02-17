@@ -52,10 +52,21 @@ This compiles both the PHP extension (`newrelic.so`) and the daemon binary. It t
 
 ```bash
 docker create --name nr-extract newrelic-php-zts
-docker cp nr-extract:/usr/local/lib/php/extensions/no-debug-zts-20230831/newrelic.so .
+docker cp nr-extract:/tmp/newrelic.so .     # not present — see note below
 docker cp nr-extract:/usr/local/bin/newrelic-daemon .
 docker rm nr-extract
 ```
+
+> **Note:** The built image already installs `newrelic.so` into the correct extension
+> directory via `php-config --extension-dir`. If you just want the raw `.so` to use
+> in your own image, extract it from the builder stage instead:
+> ```bash
+> docker build -f Dockerfile.zts-build --target builder -t nr-builder .
+> docker create --name nr-extract nr-builder
+> docker cp nr-extract:/usr/src/newrelic-php-agent/agent/modules/newrelic.so .
+> docker cp nr-extract:/usr/src/newrelic-php-agent/bin/daemon ./newrelic-daemon
+> docker rm nr-extract
+> ```
 
 You now have two files in your current directory:
 - `newrelic.so` — the PHP extension
@@ -67,8 +78,12 @@ You now have two files in your current directory:
 FROM dunglas/frankenphp:latest-php8.3
 
 # Copy the files you built in step 3
-COPY newrelic.so    /usr/local/lib/php/extensions/no-debug-zts-20230831/newrelic.so
+COPY newrelic.so /tmp/newrelic.so
 COPY newrelic-daemon /usr/local/bin/newrelic-daemon
+
+# Install the extension into the correct directory for this PHP version
+RUN cp /tmp/newrelic.so "$(php-config --extension-dir)/newrelic.so" \
+    && rm /tmp/newrelic.so
 
 # Configure the agent (adjust app name and license key)
 RUN echo "extension=newrelic.so"                              >  /usr/local/etc/php/conf.d/newrelic.ini \
@@ -98,7 +113,7 @@ docker build -f Dockerfile.zts-build \
     -t newrelic-php-zts .
 ```
 
-> **Note:** The extension directory name (e.g. `no-debug-zts-20230831`) changes between PHP versions. Run `php -i | grep extension_dir` inside your target image to find the correct path.
+> The Dockerfile uses `php-config --extension-dir` so it works automatically regardless of PHP version.
 
 ---
 

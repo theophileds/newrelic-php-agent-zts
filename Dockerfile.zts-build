@@ -52,9 +52,13 @@ FROM ${PHP_IMAGE}
 
 # Copy the compiled extension and daemon into the runtime image.
 COPY --from=builder /usr/src/newrelic-php-agent/agent/modules/newrelic.so \
-    /usr/local/lib/php/extensions/no-debug-zts-20230831/newrelic.so
+    /tmp/newrelic.so
 COPY --from=builder /usr/src/newrelic-php-agent/bin/daemon \
     /usr/local/bin/newrelic-daemon
+
+# Install the extension into the correct directory for this PHP version.
+RUN cp /tmp/newrelic.so "$(php-config --extension-dir)/newrelic.so" \
+    && rm /tmp/newrelic.so
 
 # Create a minimal INI file. Override newrelic.appname and newrelic.license
 # via environment variables or by mounting your own INI.
